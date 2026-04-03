@@ -1,0 +1,48 @@
+version: '3.8'
+
+services:
+  # PostgreSQL database with PostGIS extension
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: saferoute_postgres
+    environment:
+      POSTGRES_USER: saferoute_user
+      POSTGRES_PASSWORD: saferoute_password
+      POSTGRES_DB: saferoute_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saferoute_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - saferoute_network
+
+  # FastAPI backend
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: saferoute_backend
+    environment:
+      DATABASE_URL: postgresql://saferoute_user:saferoute_password@postgres:5432/saferoute_db
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - .:/app
+    networks:
+      - saferoute_network
+    command: sh -c "python seed_data.py && uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
+
+volumes:
+  postgres_data:
+
+networks:
+  saferoute_network:
+    driver: bridge
